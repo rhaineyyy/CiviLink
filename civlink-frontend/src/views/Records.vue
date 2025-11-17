@@ -27,30 +27,59 @@
 
     <!-- Main Content -->
     <main class="records-content">
-      <h1>Records</h1>
-      <p>View and manage your documents and records</p>
+      <h1>Records Status</h1>
+      <p>All submitted appointments and their current status</p>
 
-      <div class="records-list">
-        <RecordList />
+      <div class="records-table-container">
+        <table class="records-table">
+          <thead>
+            <tr>
+              <th>Title / Type</th>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Description / Notes</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="record in appointments" :key="record.id">
+              <td>{{ record.title || record.record_type }}</td>
+              <td>{{ record.date || record.appointment_date }}</td>
+              <td>{{ record.time || record.appointment_time }}</td>
+              <td>{{ record.description || record.notes || '-' }}</td>
+              <td>
+                <span 
+                  :class="{
+                    'status-pending': record.status === 'Pending',
+                    'status-processing': record.status === 'Processing',
+                    'status-completed': record.status === 'Completed'
+                  }">
+                  {{ record.status || 'Pending' }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </main>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import RecordList from '../components/RecordList.vue';
+import api from '../services/api';
 
 const menuOpen = ref(false);
 const router = useRouter();
+const appointments = ref([]);
 
+// Sidebar toggle
 function toggleMenu() {
   menuOpen.value = !menuOpen.value;
 }
 
-// Close sidebar when clicking outside
-function closeMenuOnClickOutside(event) {
+function closeMenuOnClickOutside() {
   if (menuOpen.value) menuOpen.value = false;
 }
 
@@ -58,6 +87,18 @@ function logout() {
   localStorage.removeItem('token');
   router.push('/login');
 }
+
+// Load appointments
+async function loadAppointments() {
+  try {
+    const { data } = await api.get('/appointments');
+    appointments.value = data;
+  } catch (e) {
+    console.error('Failed to load appointments', e);
+  }
+}
+
+onMounted(loadAppointments);
 </script>
 
 <style scoped>
@@ -87,7 +128,7 @@ function logout() {
 .sidebar {
   position: fixed;
   top: 60px;
-  left: -250px; /* hide by default */
+  left: -250px;
   width: 220px;
   height: calc(100% - 60px);
   background: rgba(255,255,255,0.05);
@@ -101,18 +142,10 @@ function logout() {
 }
 .sidebar.open { left: 0; }
 
-.links {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.sidebar-link {
-  color:white; text-decoration:none; padding:0.8rem 0.5rem; font-weight:500; border-radius:6px; transition:0.3s;
-}
+.links { display: flex; flex-direction: column; gap: 0.5rem; }
+.sidebar-link { color:white; text-decoration:none; padding:0.8rem 0.5rem; font-weight:500; border-radius:6px; transition:0.3s; }
 .sidebar-link:hover { background: rgba(250,204,21,0.2); color:#facc15; }
 
-/* Keep logout at bottom */
 .logout-btn { 
   margin-top:auto; 
   padding:0.7rem; 
@@ -131,26 +164,42 @@ function logout() {
 .records-content h1 { font-size:2rem; font-weight:700; margin-bottom:0.3rem; }
 .records-content p { color:#cdd3dd; font-size:1rem; margin-bottom:2rem; }
 
-/* Records List */
-.records-list {
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  gap:1.5rem;
-}
-.record-card {
-  width:250px;
+/* Table */
+.records-table-container { overflow-x: auto; }
+
+.records-table {
+  width: 100%;
+  border-collapse: collapse;
   background: rgba(255,255,255,0.08);
-  backdrop-filter: blur(14px);
-  border-radius:16px;
-  border:1px solid rgba(255,255,255,0.18);
-  box-shadow:0px 15px 30px rgba(0,0,0,0.35);
-  padding:1rem;
-  transition:0.3s;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.3);
 }
-.record-card:hover {
-  transform:scale(1.03);
-  border-color:#d4af37;
-  box-shadow:0 20px 40px rgba(0,0,0,0.5);
+
+.records-table th,
+.records-table td {
+  padding: 0.8rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(255,255,255,0.15);
 }
+
+.records-table th {
+  background: rgba(255,255,255,0.12);
+  color: #facc15;
+  font-weight: 600;
+}
+
+.records-table tr:hover {
+  background: rgba(250,204,21,0.1);
+}
+
+.records-table td {
+  color: #e3e7ee;
+  font-weight: 500;
+}
+
+/* Status styles */
+.status-pending { color: #facc15; font-weight: 600; }
+.status-processing { color: #1ec5e5; font-weight: 600; }
+.status-completed { color: #34d399; font-weight: 600; }
 </style>

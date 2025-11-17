@@ -33,31 +33,30 @@
       <h1>Appointments</h1>
       <p>Manage your scheduled appointments</p>
 
-      <!-- Appointment Form -->
+      <!-- Simple Appointment Form -->
       <div class="appointment-form-container">
-        <form @submit.prevent="submitAppointment" class="appointment-form">
-          <label>Appointment Title</label>
-          <input v-model="title" placeholder="Enter title" class="input" />
+        <form @submit.prevent="submitRecord" class="appointment-form">
+          <label>Record Type</label>
+          <select v-model="record_type" class="input">
+            <option>Birth Certificate</option>
+            <option>Marriage Certificate</option>
+            <option>Death Certificate</option>
+          </select>
 
           <label>Date</label>
-          <input v-model="date" type="date" class="input" :min="today" />
+          <input type="date" v-model="date" class="input" :min="today" />
 
           <label>Time</label>
-          <input v-model="time" type="time" class="input" />
+          <input type="time" v-model="time" class="input" />
 
-          <label>Description</label>
-          <textarea v-model="description" placeholder="Optional description" class="input textarea"></textarea>
+          <label>Notes</label>
+          <textarea v-model="notes" placeholder="Notes" class="input textarea"></textarea>
 
-          <button type="submit" class="submit-btn">Schedule Appointment</button>
+          <button type="submit" class="submit-btn">Submit Appointment</button>
 
           <p v-if="formError" class="form-error">{{ formError }}</p>
           <p v-if="formSuccess" class="form-success">{{ formSuccess }}</p>
         </form>
-      </div>
-
-      <!-- Appointment Cards -->
-      <div class="appointments-list">
-        <AppointmentCard v-for="a in appointments" :key="a.id" :a="a" class="appointment-card" />
       </div>
     </main>
   </div>
@@ -71,13 +70,15 @@ import AppointmentCard from '../components/AppointmentCard.vue';
 
 const appointments = ref([]);
 const menuOpen = ref(false);
-const title = ref('');
+const router = useRouter();
+
+// Form fields
+const record_type = ref('Birth');
 const date = ref('');
 const time = ref('');
-const description = ref('');
+const notes = ref('');
 const formError = ref('');
 const formSuccess = ref('');
-const router = useRouter();
 
 // Restrict date to today and future
 const today = new Date().toISOString().split('T')[0];
@@ -90,38 +91,49 @@ function closeMenuOnClickOutside() {
   if (menuOpen.value) menuOpen.value = false;
 }
 
-async function load() {
-  const { data } = await api.get('/appointments');
-  appointments.value = data;
+async function loadAppointments() {
+  try {
+    const { data } = await api.get('/appointments');
+    appointments.value = data;
+  } catch (e) {
+    console.error('Failed to load appointments', e);
+  }
 }
 
-async function submitAppointment() {
+async function submitRecord() {
   formError.value = '';
   formSuccess.value = '';
-  if (!title.value || !date.value || !time.value) {
+
+  // Validation
+  if (!record_type.value || !date.value || !time.value) {
     formError.value = 'Please fill in all required fields';
     return;
   }
 
   try {
+    // Send data to API
     await api.post('/appointments', {
-      title: title.value,
-      date: date.value,
-      time: time.value,
-      description: description.value
+      record_type: record_type.value,
+      appointment_date: date.value,
+      appointment_time: time.value,
+      notes: notes.value
     });
+
     formSuccess.value = 'Appointment scheduled successfully!';
-    title.value = '';
+    // Reset form
+    record_type.value = 'Birth';
     date.value = '';
     time.value = '';
-    description.value = '';
-    load();
+    notes.value = '';
+
+    loadAppointments();
   } catch (e) {
     formError.value = e.response?.data?.message || 'Failed to schedule appointment';
   }
 }
 
-onMounted(load);
+// Initial load
+onMounted(loadAppointments);
 
 function logout() {
   localStorage.removeItem('token');
@@ -145,7 +157,7 @@ function logout() {
   top: 0;
   left: 0;
   width: 100%;
-  height: 60px;
+  height: 80px;
   background: rgba(0,0,0,0.2);
   backdrop-filter: blur(10px);
   display: flex;
@@ -233,7 +245,7 @@ function logout() {
   transition:0.25s;
 }
 .appointment-form .input:focus {
-  background:rgba(255,255,255,0.28);
+  background:rgba(23, 22, 22, 0.28);
   border-color:#d4af37;
   transform:scale(1.01);
 }
@@ -261,27 +273,4 @@ function logout() {
 }
 .form-error { color:#ffb3b3; font-weight:500; margin-top:0.5rem; }
 .form-success { color:#facc15; font-weight:600; margin-top:0.5rem; }
-
-/* Appointment Cards */
-.appointments-list {
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  gap:1.5rem;
-}
-.appointment-card {
-  width:250px;
-  background: rgba(255,255,255,0.08);
-  backdrop-filter: blur(14px);
-  border-radius:16px;
-  border:1px solid rgba(255,255,255,0.18);
-  box-shadow:0px 15px 30px rgba(0,0,0,0.35);
-  padding:1rem;
-  transition:0.3s;
-}
-.appointment-card:hover {
-  transform:scale(1.03);
-  border-color:#d4af37;
-  box-shadow:0 20px 40px rgba(0,0,0,0.5);
-}
 </style>
