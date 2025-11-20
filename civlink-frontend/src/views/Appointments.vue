@@ -33,6 +33,37 @@
       <h1>Appointments</h1>
       <p>Manage your scheduled appointments</p>
 
+     
+
+<!-- Add reschedule modal -->
+<div v-if="showRescheduleModal" class="modal-overlay">
+  <div class="modal">
+    <h3>Reschedule Appointment</h3>
+    <form @submit.prevent="submitReschedule">
+      <label>Record Type</label>
+      <select v-model="rescheduleData.record_type" class="input">
+        <option>Birth Certificate</option>
+        <option>Marriage Certificate</option>
+        <option>Death Certificate</option>
+      </select>
+
+      <label>Date</label>
+      <input type="date" v-model="rescheduleData.appointment_date" class="input" :min="today" />
+
+      <label>Time</label>
+      <input type="time" v-model="rescheduleData.appointment_time" class="input" />
+
+      <label>Notes</label>
+      <textarea v-model="rescheduleData.notes" placeholder="Notes" class="input textarea"></textarea>
+
+      <div class="modal-actions">
+        <button type="button" @click="cancelReschedule" class="btn-cancel">Cancel</button>
+        <button type="submit" class="btn-submit">Reschedule</button>
+      </div>
+    </form>
+  </div>
+</div>
+
       <!-- Simple Appointment Form -->
       <div class="appointment-form-container">
         <form @submit.prevent="submitRecord" class="appointment-form">
@@ -67,6 +98,50 @@ import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../services/api';
 import AppointmentCard from '../components/AppointmentCard.vue';
+
+// Add these to your existing script
+const showRescheduleModal = ref(false);
+const rescheduleData = ref({
+  record_type: '',
+  appointment_date: '',
+  appointment_time: '',
+  notes: ''
+});
+const reschedulingId = ref(null);
+
+function rescheduleAppointment(appointment) {
+  reschedulingId.value = appointment.id;
+  rescheduleData.value = {
+    record_type: appointment.record_type,
+    appointment_date: appointment.appointment_date,
+    appointment_time: appointment.appointment_time,
+    notes: appointment.notes
+  };
+  showRescheduleModal.value = true;
+}
+
+function cancelReschedule() {
+  showRescheduleModal.value = false;
+  rescheduleData.value = {
+    record_type: '',
+    appointment_date: '',
+    appointment_time: '',
+    notes: ''
+  };
+  reschedulingId.value = null;
+}
+
+async function submitReschedule() {
+  try {
+    await api.post('/appointments', rescheduleData.value);
+    formSuccess.value = 'Appointment rescheduled successfully!';
+    showRescheduleModal.value = false;
+    cancelReschedule();
+    loadAppointments();
+  } catch (e) {
+    formError.value = e.response?.data?.message || 'Failed to reschedule appointment';
+  }
+}
 
 const appointments = ref([]);
 const menuOpen = ref(false);
@@ -149,6 +224,94 @@ function logout() {
   color: white;
   display: flex;
   position: relative;
+}
+
+/* Add to your existing styles */
+.appointments-list {
+  margin-top: 3rem;
+  text-align: left;
+}
+
+.appointment-item {
+  background: rgba(255,255,255,0.05);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.appointment-details h3 {
+  margin: 0 0 0.5rem 0;
+  color: #facc15;
+}
+
+.status-pending { color: #facc15; }
+.status-approved { color: #34d399; }
+.status-rejected { color: #ef4444; }
+.status-completed { color: #3b82f6; }
+
+.reschedule-btn {
+  background: #3b82f6;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.reschedule-btn:hover {
+  background: #2563eb;
+}
+
+/* Modal styles */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal {
+  background: #1e293b;
+  padding: 2rem;
+  border-radius: 12px;
+  width: 90%;
+  max-width: 500px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.btn-cancel {
+  background: #6b7280;
+  color: white;
+  border: none;
+  padding: 0.7rem 1.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: 1;
+}
+
+.btn-submit {
+  background: #facc15;
+  color: #1e1e1e;
+  border: none;
+  padding: 0.7rem 1.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: 1;
+  font-weight: 600;
 }
 
 /* Header & Logo */

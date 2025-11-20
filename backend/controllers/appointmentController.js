@@ -18,7 +18,19 @@ exports.updateStatus = async (req, res) => {
   const { id } = req.params;
   try {
     await pool.query('UPDATE appointments SET status = ? WHERE id = ?', [status, id]);
-    req.io.emit('appointment_updated', { id, status });
+    
+    // Get appointment details for notification
+    const [appointments] = await pool.query('SELECT * FROM appointments WHERE id = ?', [id]);
+    const appointment = appointments[0];
+    
+    // Notify the specific user about status update
+    req.io.to(`user_${appointment.user_id}`).emit('appointment_status_updated', { 
+      id, 
+      status,
+      appointment_date: appointment.appointment_date,
+      record_type: appointment.record_type
+    });
+    
     res.json({ success: true });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
@@ -27,6 +39,19 @@ exports.getAppointments = async (req, res) => {
   const uid = req.user.id;
   try {
     const [rows] = await pool.query('SELECT * FROM appointments WHERE user_id = ? ORDER BY created_at DESC', [uid]);
+    res.json(rows);
+  } catch (err) { res.status(500).json({ message: err.message }); }
+};
+
+// NEW: Get all appointments for admin
+exports.getAllAppointments = async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT a.*, u.name as user_name, u.email as user_email 
+      FROM appointments a 
+      JOIN users u ON a.user_id = u.id 
+      ORDER BY a.created_at DESC
+    `);
     res.json(rows);
   } catch (err) { res.status(500).json({ message: err.message }); }
 };

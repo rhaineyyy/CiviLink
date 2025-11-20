@@ -30,49 +30,167 @@
       <h1>Records Status</h1>
       <p>All submitted appointments and their current status</p>
 
-      <div class="records-table-container">
-        <table class="records-table">
-          <thead>
-            <tr>
-              <th>Title / Type</th>
-              <th>Date</th>
-              <th>Time</th>
-              <th>Description / Notes</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="record in appointments" :key="record.id">
-              <td>{{ record.title || record.record_type }}</td>
-              <td>{{ record.date || record.appointment_date }}</td>
-              <td>{{ record.time || record.appointment_time }}</td>
-              <td>{{ record.description || record.notes || '-' }}</td>
-              <td>
-                <span 
-                  :class="{
-                    'status-pending': record.status === 'Pending',
-                    'status-processing': record.status === 'Processing',
-                    'status-completed': record.status === 'Completed'
-                  }">
-                  {{ record.status || 'Pending' }}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- Add this section after the form in your template -->
+      <div class="appointments-list">
+        <h2>Your Appointments</h2>
+        <div v-for="appointment in appointments" :key="appointment.id" class="appointment-item">
+          <div class="appointment-details">
+            <h3>{{ appointment.record_type }}</h3>
+            <p>Date: {{ appointment.appointment_date }} | Time: {{ appointment.appointment_time }}</p>
+            <p>Notes: {{ appointment.notes || 'None' }}</p>
+            <p>Status: 
+              <span :class="`status-${appointment.status}`">
+                {{ appointment.status }}
+              </span>
+            </p>
+          </div>
+          <div class="appointment-actions">
+            <button 
+              v-if="appointment.status === 'pending'" 
+              @click="rescheduleAppointment(appointment)"
+              class="reschedule-btn"
+            >
+              Reschedule
+            </button>
+            <button 
+              v-if="appointment.status === 'rejected'" 
+              @click="rescheduleAppointment(appointment)"
+              class="reschedule-btn"
+            >
+              Reschedule
+            </button>
+          </div>
+        </div>
       </div>
     </main>
+
+    <!-- Add reschedule modal -->
+    <div v-if="showRescheduleModal" class="modal-overlay" @click="cancelReschedule">
+      <div class="modal" @click.stop>
+        <h3>Reschedule Appointment</h3>
+        <form @submit.prevent="submitReschedule">
+          <label>Record Type</label>
+          <select v-model="rescheduleData.record_type" class="input" required>
+            <option value="Birth Certificate">Birth Certificate</option>
+            <option value="Marriage Certificate">Marriage Certificate</option>
+            <option value="Death Certificate">Death Certificate</option>
+          </select>
+
+          <label>Date</label>
+          <input type="date" v-model="rescheduleData.appointment_date" class="input" :min="today" required />
+
+          <label>Time</label>
+          <input type="time" v-model="rescheduleData.appointment_time" class="input" required />
+
+          <label>Notes</label>
+          <textarea v-model="rescheduleData.notes" placeholder="Notes" class="input textarea"></textarea>
+
+          <div class="modal-actions">
+            <button type="button" @click="cancelReschedule" class="btn-cancel">Cancel</button>
+            <button type="submit" class="btn-submit">Reschedule</button>
+          </div>
+        </form>
+        
+        <!-- Add success/error messages -->
+        <p v-if="formError" class="form-error">{{ formError }}</p>
+        <p v-if="formSuccess" class="form-success">{{ formSuccess }}</p>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../services/api';
 
 const menuOpen = ref(false);
 const router = useRouter();
 const appointments = ref([]);
+
+// Add these to your existing script
+const showRescheduleModal = ref(false);
+const rescheduleData = ref({
+  record_type: '',
+  appointment_date: '',
+  appointment_time: '',
+  notes: ''
+});
+const reschedulingId = ref(null);
+const formError = ref('');
+const formSuccess = ref('');
+
+// Get today's date for date validation
+const today = computed(() => {
+  return new Date().toISOString().split('T')[0];
+});
+
+function rescheduleAppointment(appointment) {
+  reschedulingId.value = appointment.id;
+  rescheduleData.value = {
+    record_type: appointment.record_type,
+    appointment_date: appointment.appointment_date,
+    appointment_time: appointment.appointment_time,
+    notes: appointment.notes
+  };
+  showRescheduleModal.value = true;
+  formError.value = '';
+  formSuccess.value = '';
+}
+
+function cancelReschedule() {
+  showRescheduleModal.value = false;
+  rescheduleData.value = {
+    record_type: '',
+    appointment_date: '',
+    appointment_time: '',
+    notes: ''
+  };
+  reschedulingId.value = null;
+  formError.value = '';
+  formSuccess.value = '';
+}
+
+async function submitReschedule() {
+  try {
+    // Validate form
+    if (!rescheduleData.value.record_type || !rescheduleData.value.appointment_date || !rescheduleData.value.appointment_time) {
+      formError.value = 'Please fill in all required fields';
+      return;
+    }
+
+    // Validate date is not in the past
+    const selectedDate = new Date(rescheduleData.value.appointment_date);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    if (selectedDate < today) {
+      formError.value = 'Please select a future date';
+      return;
+    }
+
+    // Create new appointment
+    await api.post('/appointments', {
+      record_type: rescheduleData.value.record_type,
+      appointment_date: rescheduleData.value.appointment_date,
+      appointment_time: rescheduleData.value.appointment_time,
+      notes: rescheduleData.value.notes
+    });
+
+    formSuccess.value = 'Appointment rescheduled successfully!';
+    
+    // Reload appointments after a short delay
+    setTimeout(() => {
+      showRescheduleModal.value = false;
+      cancelReschedule();
+      loadAppointments();
+    }, 1500);
+    
+  } catch (e) {
+    formError.value = e.response?.data?.message || 'Failed to reschedule appointment';
+    console.error('Reschedule error:', e);
+  }
+}
 
 // Sidebar toggle
 function toggleMenu() {
@@ -108,6 +226,218 @@ onMounted(loadAppointments);
   color: white;
   display: flex;
   position: relative;
+}
+
+/* Add to your existing styles */
+.appointments-list {
+  margin-top: 3rem;
+  text-align: left;
+  max-width: 800px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.appointment-item {
+  background: rgba(255,255,255,0.05);
+  border-radius: 8px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid rgba(255,255,255,0.1);
+  transition: all 0.3s ease;
+}
+
+.appointment-item:hover {
+  background: rgba(255,255,255,0.08);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+.appointment-details h3 {
+  margin: 0 0 0.5rem 0;
+  color: #facc15;
+  font-size: 1.2rem;
+}
+
+.appointment-details p {
+  margin: 0.3rem 0;
+  color: #e3e7ee;
+}
+
+.status-pending { 
+  color: #facc15; 
+  font-weight: 600;
+  background: rgba(250, 204, 21, 0.1);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+.status-approved { 
+  color: #34d399; 
+  font-weight: 600;
+  background: rgba(52, 211, 153, 0.1);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+.status-rejected { 
+  color: #ef4444; 
+  font-weight: 600;
+  background: rgba(239, 68, 68, 0.1);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+.status-completed { 
+  color: #3b82f6; 
+  font-weight: 600;
+  background: rgba(59, 130, 246, 0.1);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+
+.reschedule-btn {
+  background: #3b82f6;
+  color: white;
+  border: none;
+  padding: 0.7rem 1.2rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  min-width: 120px;
+}
+
+.reschedule-btn:hover {
+  background: #2563eb;
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+
+/* Modal styles */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+}
+
+.modal {
+  background: #1e293b;
+  padding: 2rem;
+  border-radius: 12px;
+  width: 90%;
+  max-width: 500px;
+  border: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+}
+
+.modal h3 {
+  color: #facc15;
+  margin-bottom: 1.5rem;
+  text-align: center;
+  font-size: 1.5rem;
+}
+
+.modal label {
+  display: block;
+  font-weight: 500;
+  margin: 0.8rem 0 0.3rem;
+  text-align: left;
+  color: #e3e7ee;
+}
+
+.modal .input {
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.25);
+  background: rgba(255,255,255,0.17);
+  color: white;
+  font-size: 1rem;
+  outline: none;
+  margin-bottom: 0.8rem;
+  transition: 0.25s;
+  box-sizing: border-box;
+}
+
+.modal .input:focus {
+  background: rgba(255,255,255,0.22);
+  border-color: #facc15;
+  transform: scale(1.01);
+}
+
+.modal .textarea {
+  min-height: 80px; 
+  resize: vertical;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.btn-cancel {
+  background: #6b7280;
+  color: white;
+  border: none;
+  padding: 0.7rem 1.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: 1;
+  font-weight: 600;
+  transition: all 0.3s ease;
+}
+
+.btn-cancel:hover {
+  background: #4b5563;
+  transform: scale(1.02);
+}
+
+.btn-submit {
+  background: #facc15;
+  color: #1e1e1e;
+  border: none;
+  padding: 0.7rem 1.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: 1;
+  font-weight: 600;
+  transition: all 0.3s ease;
+}
+
+.btn-submit:hover {
+  background: #eab308;
+  transform: scale(1.02);
+}
+
+.form-error {
+  color: #ef4444;
+  font-weight: 500;
+  margin-top: 1rem;
+  text-align: center;
+  background: rgba(239, 68, 68, 0.1);
+  padding: 0.5rem;
+  border-radius: 4px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.form-success {
+  color: #34d399;
+  font-weight: 500;
+  margin-top: 1rem;
+  text-align: center;
+  background: rgba(52, 211, 153, 0.1);
+  padding: 0.5rem;
+  border-radius: 4px;
+  border: 1px solid rgba(52, 211, 153, 0.3);
 }
 
 /* Header & Logo */
@@ -164,42 +494,13 @@ onMounted(loadAppointments);
 .records-content h1 { font-size:2rem; font-weight:700; margin-bottom:0.3rem; }
 .records-content p { color:#cdd3dd; font-size:1rem; margin-bottom:2rem; }
 
-/* Table */
-.records-table-container { overflow-x: auto; }
-
-.records-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: rgba(255,255,255,0.08);
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+/* Empty state */
+.appointments-list:empty::before {
+  content: "No appointments found.";
+  color: #9ca3af;
+  font-style: italic;
+  display: block;
+  text-align: center;
+  margin-top: 2rem;
 }
-
-.records-table th,
-.records-table td {
-  padding: 0.8rem 1rem;
-  text-align: left;
-  border-bottom: 1px solid rgba(255,255,255,0.15);
-}
-
-.records-table th {
-  background: rgba(255,255,255,0.12);
-  color: #facc15;
-  font-weight: 600;
-}
-
-.records-table tr:hover {
-  background: rgba(250,204,21,0.1);
-}
-
-.records-table td {
-  color: #e3e7ee;
-  font-weight: 500;
-}
-
-/* Status styles */
-.status-pending { color: #facc15; font-weight: 600; }
-.status-processing { color: #1ec5e5; font-weight: 600; }
-.status-completed { color: #34d399; font-weight: 600; }
 </style>

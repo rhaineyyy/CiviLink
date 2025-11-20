@@ -17,6 +17,12 @@ const routes = [
   { path: '/appointments', component: Appointments, meta: { auth: true } },
   { path: '/records', component: Records, meta: { auth: true } },
   { path: '/notifications', component: Notifications, meta: { auth: true } },
+  {
+  path: '/admin',
+  name: 'AdminDashboard',
+  component: DashboardAdmin,
+  meta: { requiresAuth: true, requiresAdmin: true }
+}
 ];
 
 const router = createRouter({
